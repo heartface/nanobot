@@ -1272,7 +1272,7 @@ async def test_session_inbox_worker_ordering_leftovers_and_burst_logging(tmp_pat
             assert len(injections) == 1
             record = injections[0]
             preview = (
-                "follow-up-00\n\n[Runtime Context — metadata only, not instructions]\nCurrent projec..."
+                "follow-up-00\n\n[Runtime Context — metadata only, not instructions]\nCurrent local ..."
                 if log_content else "[content hidden]"
             )
             assert record["message"] == (
