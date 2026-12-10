@@ -643,7 +643,7 @@ async def test_loop_injected_followups_preserve_media_runtime_context_and_hidden
         assert "telegram | group-1 | user-c | message-3" in str(model_messages)
         assert "Carol | topic-7" in str(model_messages)
         assert all(
-            message["_meta"][RUNTIME_CONTEXT_MESSAGE_META]["sources"] == ["workspace_access", "identity"]
+            message["_meta"][RUNTIME_CONTEXT_MESSAGE_META]["sources"] == ["current_time", "workspace_access", "identity"]
             for message in injected
         )
         ctx_loop._save_turn(session, ctx_result.messages, skip=1)
