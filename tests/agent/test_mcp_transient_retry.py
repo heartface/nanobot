@@ -769,4 +769,26 @@ async def test_non_replayable_tool_timeout_and_cancellation_do_not_repeat():
             session.send_ping.assert_awaited_once()
             assert session.call_tool.await_count == int(submitted), label
             assert effects == (["committed before response loss"] if submitted else []), label
-            reconnect.assert_not_awaited()
+            # A timeout reconnects for later calls; cancellation must not.
+            assert reconnect.await_count == int(not cancel), label
+
+
+async def test_tool_timeout_reconnects_for_next_call_without_retrying():
+    old_session = AsyncMock()
+    old_session.call_tool = AsyncMock(side_effect=asyncio.TimeoutError())
+    new_session = AsyncMock()
+    new_session.call_tool = AsyncMock(return_value=_make_tool_result("fresh"))
+    tool_def = _make_tool_def()
+    wrapper = MCPToolWrapper(old_session, "srv", tool_def, tool_timeout=5, server_info=_SRV)
+    replacement = MCPToolWrapper(new_session, "srv", tool_def, tool_timeout=5, server_info=_SRV)
+    reconnect = AsyncMock(return_value=replacement)
+    wrapper.set_reconnect_handler(reconnect)
+
+    output = await wrapper.execute()
+
+    assert "timed out" in output
+    assert is_tool_error_result(output)
+    reconnect.assert_awaited_once_with("srv", wrapper.name, wrapper)
+    assert old_session.call_tool.call_count == 1
+    assert new_session.call_tool.call_count == 0
+    assert await wrapper.execute() == "fresh"

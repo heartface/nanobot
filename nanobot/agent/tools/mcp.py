@@ -590,6 +590,23 @@ class _MCPWrapperBase(Tool):
         self._replay_safe = refreshed_tool._replay_safe
         return True
 
+    async def _refresh_session_after_timeout(self, capability_kind: str) -> None:
+        # A server can drop a streamable HTTP session without telling the client,
+        # leaving every request on it to hang. Reconnect so the next call works;
+        # do not retry this one, since the server may still have run it.
+        if self._reconnect is None:
+            return
+        logger.warning(
+            "MCP {} '{}' timed out; reconnecting server '{}' for later calls",
+            capability_kind,
+            self._name,
+            self._server_name,
+        )
+        refreshed_tool = await self._reconnect(self._server_name, self._name, self)
+        if isinstance(refreshed_tool, _MCPWrapperBase):
+            self._session = refreshed_tool._session
+            self._replay_safe = refreshed_tool._replay_safe
+
     def _unknown_tool_outcome(self, reason: str) -> ToolResult:
         logger.warning(
             "MCP tool '{}' {}; outcome unknown, not replaying", self._name, reason,
@@ -633,6 +650,7 @@ class _MCPWrapperBase(Tool):
                 # Preflight and submission share the existing per-attempt timeout.
                 return await asyncio.wait_for(attempt(session, replay_safe), timeout=timeout)
             except asyncio.TimeoutError:
+                await self._refresh_session_after_timeout(capability_kind)
                 if request_started and not replay_safe:
                     return self._unknown_tool_outcome(f"timed out after {timeout}s")
                 logger.warning(
